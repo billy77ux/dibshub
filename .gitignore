@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+cache/
+out/
+broadcast/
+# Forge on Windows writes backslash paths here; the submodules already pin the versions.
+foundry.lock
