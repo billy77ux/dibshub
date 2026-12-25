@@ -5,15 +5,19 @@ import { BaseError, createPublicClient, encodeFunctionData, http, type Address, 
 import { parseSiweMessage } from "viem/siwe";
 import { usdcAbi } from "../lib/abi.ts";
 import { ApiError, callApi, type HubConfig, type RequestOptions } from "../lib/api.ts";
-import { EXPLORER, type AppConfig } from "../lib/config.ts";
+import { NETWORK_COOKIE, type AppConfig, type NetworkKey } from "../lib/config.ts";
 import { checkTransactions, contractReason, type Expected, type UnsignedTx } from "../lib/transactions.ts";
 import { accountOf, discoverWallets, ensureNetwork, signMessage, walletMessage, type Wallet } from "../lib/wallet.ts";
 
 interface Session { token: string; address: Address; expiresAt: string }
 export interface Activity { title: string; step: string; status: "running" | "done" | "failed"; txs: Hex[] }
 
+export interface Network { key: NetworkKey; name: string }
+
 interface Context {
   config: AppConfig;
+  networks: Network[];
+  switchNetwork(key: NetworkKey): void;
   client: PublicClient;
   hub: HubConfig | null;
   hubError: string | null;
@@ -42,20 +46,24 @@ interface Context {
 const AppContext = createContext<Context | null>(null);
 export const useApp = () => useContext(AppContext)!;
 
-const SESSION = "dibshub.session";
+/** Each network has its own marketplace API, so a visitor signs in to each one. */
+const SESSION = "dibshub.session.";
+const forgetSessions = () => {
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith("dibshub.session")) sessionStorage.removeItem(key);
+};
 const WALLET = "dibshub.wallet";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function readSession(address: Address): Session | null {
+function readSession(network: NetworkKey, address: Address): Session | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(SESSION) ?? "null") as Session | null;
+    const s = JSON.parse(sessionStorage.getItem(SESSION + network) ?? "null") as Session | null;
     return s && s.address === address && Date.parse(s.expiresAt) > Date.now() ? s : null;
   } catch {
     return null;
   }
 }
 
-export function AppProvider({ config, children }: { config: AppConfig; children: ReactNode }) {
+export function AppProvider({ config, networks, children }: { config: AppConfig; networks: Network[]; children: ReactNode }) {
   const client = useMemo(() => createPublicClient({ transport: http(config.rpcUrl, { timeout: 15_000 }), pollingInterval: 2_000 }) as PublicClient, [config.rpcUrl]);
   const [hub, setHub] = useState<HubConfig | null>(null);
   const [hubError, setHubError] = useState<string | null>(null);
@@ -93,8 +101,8 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
 
   const adopt = useCallback((next: Address | null) => {
     setAddress(next);
-    setSession(next ? readSession(next) : null);
-  }, []);
+    setSession(next ? readSession(config.key, next) : null);
+  }, [config.key]);
 
   // Reconnects quietly to the wallet used last time. eth_accounts never opens a wallet window.
   useEffect(() => {
@@ -122,13 +130,13 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
       return await callApi<T>(config.apiUrl, path, options);
     } catch (err) {
       if (options.token && err instanceof ApiError && err.status === 401) {
-        sessionStorage.removeItem(SESSION);
+        sessionStorage.removeItem(SESSION + config.key);
         setSession(null);
         throw new ApiError(401, "session_expired", "Your sign-in has expired. Sign in again.");
       }
       throw err;
     }
-  }, [config.apiUrl]);
+  }, [config]);
 
   /** Runs one action at a time and shows its progress. */
   const run = useCallback(async (title: string, work: (step: (s: string) => void, sent: (h: Hex) => void) => Promise<string>): Promise<boolean> => {
@@ -161,7 +169,7 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
     const signature = await signMessage(w.provider, who, message);
     const s = await callApi<Session>(config.apiUrl, "/v1/auth/session", { method: "POST", body: { challengeId, signature } });
     if (s.address !== who) throw new Error("The API signed in another wallet.");
-    sessionStorage.setItem(SESSION, JSON.stringify(s));
+    sessionStorage.setItem(SESSION + config.key, JSON.stringify(s));
     setSession(s);
     return "You are signed in";
   }, [config]);
@@ -174,7 +182,7 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
       setWallet(w);
       adopt(a);
       localStorage.setItem(WALLET, w.id);
-      return readSession(a) ? "Connected" : signInWith(w, a, step);
+      return readSession(config.key, a) ? "Connected" : signInWith(w, a, step);
     });
   };
   const signIn = async () => {
@@ -182,7 +190,7 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
   };
   const disconnect = async () => {
     if (session) void callApi(config.apiUrl, "/v1/auth/session", { method: "DELETE", token: session.token }).catch(() => {});
-    sessionStorage.removeItem(SESSION);
+    forgetSessions();
     localStorage.removeItem(WALLET);
     setSession(null);
     setAddress(null);
@@ -209,8 +217,8 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
     if (!wallet || !address) throw new Error("Connect your wallet first.");
     if ((await accountOf(wallet.provider, false)) !== address) throw new Error("Your wallet switched accounts. Check the account and try again.");
     step("Checking the network");
-    await ensureNetwork(wallet.provider, config, EXPLORER);
-    if ((await client.getBalance({ address })) === 0n) throw new Error("This wallet has no Base Sepolia ETH to pay the network fee. Get some from a faucet first.");
+    await ensureNetwork(wallet.provider, config);
+    if ((await client.getBalance({ address })) === 0n) throw new Error(`This wallet has no test ETH on ${config.name} to pay the network fee. Get some from a faucet first.`);
     let block = 0n;
     for (const [i, tx] of txs.entries()) {
       const count = txs.length > 1 ? ` (${i + 1} of ${txs.length})` : "";
@@ -258,6 +266,13 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
     return "Done";
   });
 
+  const switchNetwork = (key: NetworkKey) => {
+    document.cookie = `${NETWORK_COOKIE}=${key}; path=/; max-age=31536000; samesite=lax${location.protocol === "https:" ? "; secure" : ""}`;
+    // A full page load, because the security policy, the API and the contract all change.
+    if (location.pathname.startsWith("/offers/")) location.assign("/");
+    else location.reload();
+  };
+
   const sign = async (message: string) => {
     if (!wallet || !address) throw new Error("Connect your wallet first.");
     return signMessage(wallet.provider, address, message);
@@ -265,7 +280,7 @@ export function AppProvider({ config, children }: { config: AppConfig; children:
 
   return (
     <AppContext.Provider value={{
-      config, client, hub, hubError, wallets, wallet, address, session, isOwner: !!hub && hub.owner === address,
+      config, networks, switchNetwork, client, hub, hubError, wallets, wallet, address, session, isOwner: !!hub && hub.owner === address,
       activity, busy: activity?.status === "running", version, connect, signIn, disconnect, api, transact, submit, mintTestUsdc, sign,
       dismiss: () => setActivity(null),
     }}>

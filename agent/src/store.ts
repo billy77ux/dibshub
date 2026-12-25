@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import type { Meter, Vm } from "./driver.ts";
 import type { Traffic } from "./gateway.ts";
@@ -68,6 +68,18 @@ export class Store {
   }
   writeReceipt(offerId: string, receipt: unknown) {
     this.#write(join("receipts", `${offerId}.json`), receipt);
+  }
+
+  /**
+   * Offer numbers start at 1 on every network, so a data folder belongs to one contract. Folders from before there was
+   * a second network belong to Base Sepolia.
+   */
+  claim(chainId: number, hub: string): void {
+    const file = join(this.#dir, "network");
+    const current = `${chainId}:${hub.toLowerCase()}`;
+    const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : this.rentals.length ? "84532:0xf96bf61d588c819334bf577372fb977793552bbc" : current;
+    if (owner !== current) throw new Error(`This DATA_DIR holds rentals from another network (${owner}). Use a separate folder for each network`);
+    writeFileSync(file, current);
   }
 
   #write(name: string, value: unknown) {

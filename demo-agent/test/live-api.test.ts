@@ -72,7 +72,7 @@ async function buyer(name: string, balance: bigint, keystore = false) {
   }
   const vars: Record<string, string> = {
     BUDGET_USDC: "25", MAX_RENTAL_USDC: "15", GPU_MODEL: `${MODEL} ${name}`, KEYSTORE: join(dir, `${name}-wallet`), KEYSTORE_PASSWORD_FILE: join(dir, "password"),
-    DATA_DIR: join(dir, name), API_URL: url, SITE_URL: "http://localhost:3000", RPC_URL: h.config.BASE_SEPOLIA_RPC_URL, CHAIN_ID: "31337",
+    DATA_DIR: join(dir, name), API_URL: url, SITE_URL: "http://localhost:3000", RPC_URL: h.config.RPC_URL, CHAIN_ID: "31337",
     HUB_ADDRESS: h.config.HUB_ADDRESS, USDC_ADDRESS: h.config.USDC_ADDRESS,
   };
   const config = loadConfig(vars);

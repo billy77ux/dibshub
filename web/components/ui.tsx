@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { EXPLORER } from "../lib/config.ts";
 import { shortAddress } from "../lib/format.ts";
 import type { Status } from "../lib/rules.ts";
 import { useApp } from "./provider.tsx";
@@ -23,10 +22,12 @@ export function Problem({ error }: { error: Error | string | null }) {
 export const Loading = ({ what }: { what: string }) => <p className="note" role="status">Loading {what}…</p>;
 
 export function AddressLink({ address, you }: { address: string; you?: boolean }) {
-  return <a href={`${EXPLORER}/address/${address}`} target="_blank" rel="noreferrer" title={address}>{shortAddress(address)}{you && " (you)"}</a>;
+  const { config } = useApp();
+  return <a href={`${config.explorer}/address/${address}`} target="_blank" rel="noreferrer" title={address}>{shortAddress(address)}{you && " (you)"}</a>;
 }
 export function TxLink({ hash, children }: { hash: string; children?: ReactNode }) {
-  return <a href={`${EXPLORER}/tx/${hash}`} target="_blank" rel="noreferrer">{children ?? shortAddress(hash)}</a>;
+  const { config } = useApp();
+  return <a href={`${config.explorer}/tx/${hash}`} target="_blank" rel="noreferrer">{children ?? shortAddress(hash)}</a>;
 }
 
 /** Shows its content once the visitor has connected a wallet and signed in. */

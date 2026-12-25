@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadConfig } from "./lib/config.ts";
+import { loadNetworks, NETWORK_COOKIE, NETWORK_HEADER, pickNetwork } from "./lib/config.ts";
 
 /** A Content Security Policy with a fresh nonce for every page: only our scripts run, and only the API and RPC can be called. */
 export function proxy(request: NextRequest) {
-  const { apiUrl, rpcUrl } = loadConfig();
+  const chosen = request.cookies.get(NETWORK_COOKIE)?.value;
+  const { key, apiUrl, rpcUrl } = pickNetwork(loadNetworks(), request.nextUrl.pathname, chosen);
   const nonce = btoa(crypto.randomUUID());
   const dev = process.env.NODE_ENV === "development";
   const csp = [
@@ -20,9 +21,14 @@ export function proxy(request: NextRequest) {
   ].join("; ");
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
+  headers.set(NETWORK_HEADER, key); // for the layout
   headers.set("content-security-policy", csp); // Next.js reads the nonce from here
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("content-security-policy", csp);
+  // Someone who opens a link to an offer stays on that offer's network. Prefetches are not visits.
+  if (key !== (chosen ?? "base") && request.headers.get("sec-fetch-dest") === "document") {
+    response.cookies.set(NETWORK_COOKIE, key, { path: "/", maxAge: 31_536_000, sameSite: "lax", secure: request.nextUrl.protocol === "https:" });
+  }
   return response;
 }
 

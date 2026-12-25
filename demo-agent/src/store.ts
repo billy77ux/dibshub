@@ -44,6 +44,18 @@ export class Store {
     this.#write(join("receipts", `${offerId}.json`), receipt);
   }
 
+  /**
+   * Offer numbers start at 1 on every network, so a data folder belongs to one contract. Folders from before there was
+   * a second network belong to Base Sepolia.
+   */
+  claim(chainId: number, hub: string): void {
+    const file = join(this.#dir, "network");
+    const current = `${chainId}:${hub.toLowerCase()}`;
+    const owner = existsSync(file) ? readFileSync(file, "utf8").trim() : this.rentals.length || this.apiKey ? "84532:0xf96bf61d588c819334bf577372fb977793552bbc" : current;
+    if (owner !== current) throw new Error(`This DATA_DIR holds rentals from another network (${owner}). Use a separate folder for each network`);
+    writeFileSync(file, current);
+  }
+
   get apiKey(): string | undefined {
     const file = join(this.#dir, "api-key");
     return existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;

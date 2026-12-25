@@ -107,7 +107,8 @@ test("settings: limits are required, sensible and on a test network", () => {
   for (const [env, error] of [
     [{}, /BUDGET_USDC/], [{ BUDGET_USDC: "25" }, /MAX_RENTAL_USDC/], [{ ...ok, MAX_RENTAL_USDC: "26" }, /must not be above/],
     [{ ...ok, BUDGET_USDC: "0" }, /above zero/], [{ ...ok, BUDGET_USDC: "-5" }, /above zero/], [{ ...ok, BUDGET_USDC: "1e9" }, /above zero/],
-    [{ ...ok, CHAIN_ID: "8453" }, /test network/], [{ ...ok, API_URL: "http://example.com" }, /https/], [{ ...ok, ACCESS_URL: "http://10.0.0.1" }, /https/],
+    [{ ...ok, CHAIN_ID: "8453" }, /test network/], [{ ...ok, CHAIN_ID: "4663" }, /test network/],
+    [{ ...ok, CHAIN_ID: "46630" }, /API_URL[^]*RPC_URL[^]*HUB_ADDRESS[^]*USDC_ADDRESS/], [{ ...ok, API_URL: "http://example.com" }, /https/], [{ ...ok, ACCESS_URL: "http://10.0.0.1" }, /https/],
   ] as const) assert.throws(() => loadConfig(env), error, JSON.stringify(env));
   assert.equal(parseUsdc("0.0000001"), undefined);
 });
@@ -118,4 +119,16 @@ test("one agent per data folder, and output cannot control the terminal", () => 
   writeFileSync(join(dir, "agent.lock"), "999999999");
   new Store(dir).lock();
   assert.equal(plain("a\u001b[2Jb\r\nc\td\u009b"), "a[2Jb\nc\td");
+});
+
+test("a data folder belongs to one network", () => {
+  const base = "0xf96bf61D588C819334bf577372FB977793552BBc", robinhood = "0x00000000000000000000000000000000000000AA";
+  const fresh = join(dir, "robinhood");
+  new Store(fresh).claim(46630, robinhood);
+  new Store(fresh).claim(46630, robinhood.toLowerCase());
+  assert.throws(() => new Store(fresh).claim(84532, base), /separate folder/);
+  const old = new Store(join(dir, "old")); // made before there was a second network
+  old.add({ offerId: "2", model: null, startedAt: 1, transactions: [] });
+  assert.throws(() => old.claim(46630, robinhood), /separate folder/);
+  old.claim(84532, base);
 });

@@ -33,7 +33,8 @@ const freePort = () => new Promise<number>((resolve) => {
 });
 
 /** A real Postgres, a local chain running the real contract, and the API on top. All keys are random. */
-export async function start() {
+export async function start({ chainId = 31337 } = {}) {
+  const localChain = { ...anvil, id: chainId };
   const [pgPort, rpcPort] = [await freePort(), await freePort()];
   const rpcUrl = `http://127.0.0.1:${rpcPort}`;
   const dataDir = mkdtempSync(join(tmpdir(), "dibshub-test-"));
@@ -44,8 +45,8 @@ export async function start() {
   });
 
   const local = join(homedir(), ".foundry", "bin", process.platform === "win32" ? "anvil.exe" : "anvil");
-  const node = spawn(existsSync(local) ? local : "anvil", ["--port", String(rpcPort), "--silent"], { stdio: "ignore" });
-  const client = createTestClient({ mode: "anvil", chain: anvil, transport: http(rpcUrl, { retryCount: 0 }), pollingInterval: 50, cacheTime: 0 }).extend(publicActions);
+  const node = spawn(existsSync(local) ? local : "anvil", ["--port", String(rpcPort), "--chain-id", String(chainId), "--silent"], { stdio: "ignore" });
+  const client = createTestClient({ mode: "anvil", chain: localChain, transport: http(rpcUrl, { retryCount: 0 }), pollingInterval: 50, cacheTime: 0 }).extend(publicActions);
   const waitForChain = async () => {
     for (let i = 0; i < 150; i++) {
       if (await client.getChainId().catch(() => 0)) return;
@@ -61,7 +62,7 @@ export async function start() {
     return account;
   };
   const send = async (account: PrivateKeyAccount, tx: { to?: Address; data: Hex }) => {
-    const hash = await createWalletClient({ account, chain: anvil, transport: http(rpcUrl) }).sendTransaction(tx);
+    const hash = await createWalletClient({ account, chain: localChain, transport: http(rpcUrl) }).sendTransaction(tx);
     const receipt = await client.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new Error("transaction reverted");
     return receipt;
@@ -72,7 +73,7 @@ export async function start() {
   const reporter = privateKeyToAccount(reporterKey);
   await client.setBalance({ address: reporter.address, value: 10n ** 20n });
 
-  const deployer = createWalletClient({ account: owner, chain: anvil, transport: http(rpcUrl) });
+  const deployer = createWalletClient({ account: owner, chain: localChain, transport: http(rpcUrl) });
   const deploy = async (name: string, args: unknown[]) => {
     const { abi, bytecode } = artifact(name);
     const receipt = await client.waitForTransactionReceipt({ hash: await deployer.deployContract({ abi, bytecode: bytecode.object, args }) });
@@ -84,7 +85,7 @@ export async function start() {
 
   const config = loadConfig({
     DATABASE_URL: `postgres://postgres:${password}@127.0.0.1:${pgPort}/postgres`,
-    BASE_SEPOLIA_RPC_URL: rpcUrl, CHAIN_ID: "31337", HUB_ADDRESS: hub.address, USDC_ADDRESS: usdc.address,
+    RPC_URL: rpcUrl, CHAIN_ID: String(chainId), HUB_ADDRESS: hub.address, USDC_ADDRESS: usdc.address,
     START_BLOCK: String(hub.block), CONFIRMATIONS: "0", REPORTER_PRIVATE_KEY: reporterKey,
   });
   const db = createDb(config.DATABASE_URL);

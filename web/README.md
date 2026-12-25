@@ -1,13 +1,14 @@
 # DibsHub: Step 4, web app
 
-A Next.js app for buyers, operators and the admin, on Base Sepolia (chain ID 84532) with test USDC. Do not use it with
-real money. It uses the Step 2 [marketplace API](../api/README.md) and does not start the Step 3
+A Next.js app for buyers, operators and the admin, on Base Sepolia (chain ID 84532) and, once set up,
+Robinhood Chain Testnet (chain ID 46630), with test USDC. Do not use it with real money. It uses the Step 2 [marketplace API](../api/README.md) and does not start the Step 3
 [GPU agent](../agent/README.md): an operator still runs that on the GPU machine.
 
 | Page | Who | What |
 |---|---|---|
 | `/` | Everyone | Open offers, with search. No wallet needed |
 | `/offers/1` | Everyone | Terms, status, history, and the next action for the connected wallet |
+| `/offers/robinhood-1` | Everyone | The same for an offer on Robinhood Chain Testnet |
 | `/reservations` | Buyers | Reservations, payouts waiting for withdrawal, free test USDC |
 | `/operator` | Operators | Apply, register GPUs, create offers, follow them |
 | `/admin` | Contract owner | Approve, reject and revoke operators, reporter status, deposit, all offers |
@@ -84,10 +85,22 @@ To use another API, contract or token, set the names from `.env.example` in Verc
 vercel env add API_URL production
 ```
 
+## Add Robinhood Chain Testnet
+
+After its [contracts](../README.md#add-robinhood-chain-testnet) and [API](../api/README.md#add-robinhood-chain-testnet)
+are running, set these three in Vercel and publish again. The network menu then appears. Remove them to hide it.
+
+```powershell
+vercel env add ROBINHOOD_API_URL production
+vercel env add ROBINHOOD_HUB_ADDRESS production
+vercel env add ROBINHOOD_USDC_ADDRESS production
+vercel deploy --prod
+```
+
 ## Wallets
 
 The app finds browser wallets such as MetaMask, Coinbase Wallet and Rabby. On a phone, open the site inside the wallet
-app's own browser. WalletConnect is not included. Each wallet needs a little Base Sepolia ETH for network fees.
+app's own browser. WalletConnect is not included. Each wallet needs a little test ETH on the chosen network for fees.
 
 The admin page needs the contract owner's account in your browser wallet. That account is in a Foundry keystore file, in
 `$HOME\.foundry\keystores`. If your wallet can import a JSON keystore file (MetaMask: **Add account**, then import with
@@ -103,7 +116,7 @@ npm test
 
 The browser test drives the production build in Microsoft Edge, against the real Step 2 API, a real Postgres and the real
 contract on a local chain. Its wallet is a stand-in with throwaway keys. It needs `npm install` in `api` and `agent`, and
-Foundry. It takes about three minutes and saves pictures in `test\screenshots`:
+Foundry. It takes about five minutes, longer on a small computer, and saves pictures in `test\screenshots`:
 
 ```powershell
 npm run build

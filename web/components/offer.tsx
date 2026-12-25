@@ -1,11 +1,12 @@
 "use client";
 
 import type { Offer, OfferEvent } from "../lib/api.ts";
+import { offerPath } from "../lib/config.ts";
 import { duration, percent, usdc, whenFull } from "../lib/format.ts";
 import { gpuName, payoutTotals, settlement, status } from "../lib/rules.ts";
 import { Access } from "./access.tsx";
 import { useApi, useNow } from "./hooks.ts";
-import { useApp } from "./provider.tsx";
+import { useApp, type Network } from "./provider.tsx";
 import { AddressLink, Badge, Loading, openWallets, PageHead, Problem, Section, TxLink } from "./ui.tsx";
 
 const EVENTS: Record<string, string> = {
@@ -13,9 +14,18 @@ const EVENTS: Record<string, string> = {
   FailureReported: "Failure reported", OfferSettled: "Settled", OfferCancelled: "Cancelled", PayoutSent: "Payout sent", PayoutCredited: "Payout held for withdrawal",
 };
 
-export function OfferPage({ id }: { id: string }) {
+export function OfferPage({ id, network }: { id: string; network: Network }) {
+  const { config } = useApp();
+  // The rest of the page is set up for one network. A full page load moves all of it to this offer's network.
+  if (config.key !== network.key) {
+    return <PageHead title={`Offer ${id}`}><p>This offer is on {network.name}. <a href={offerPath(network.key, id)}>Open it there</a></p></PageHead>;
+  }
+  return <OfferDetails id={id} />;
+}
+
+function OfferDetails({ id }: { id: string }) {
   const { data: offer, error } = useApi<Offer & { events: OfferEvent[] }>(`/v1/offers/${id}`);
-  const { hub, address } = useApp();
+  const { hub, address, config } = useApp();
   const now = useNow();
   if (!offer || !hub || now === null) {
     return <PageHead title={`Offer ${id}`}>{error ? <Problem error={error} /> : <p role="status">Loading…</p>}</PageHead>;
@@ -34,6 +44,7 @@ export function OfferPage({ id }: { id: string }) {
         <div>
           <Section title="Terms">
             <dl className="facts">
+              <dt>Network</dt><dd>{config.name}</dd>
               <dt>Starts</dt><dd>{whenFull(offer.startTime)}{now < offer.startTime && <small>in {duration(offer.startTime - now)}</small>}</dd>
               <dt>Ends</dt><dd>{whenFull(offer.endTime)}<small>{duration(offer.endTime - offer.startTime)} in total</small></dd>
               <dt>Fee to reserve</dt><dd>{usdc(offer.reservationFee)} USDC</dd>

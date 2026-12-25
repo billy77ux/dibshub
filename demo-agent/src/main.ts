@@ -21,6 +21,7 @@ async function main(command: string) {
   const wallet = createWallet(config, openKeystore(config.KEYSTORE, await readPassword(config.KEYSTORE_PASSWORD_FILE)));
   await wallet.assertDeployment();
   const store = new Store(config.DATA_DIR);
+  store.claim(config.CHAIN_ID, config.HUB_ADDRESS);
   if (command === "run" || command === "setup") store.lock(); // revoke must also work while an agent runs
   console.log(`Agent wallet  ${wallet.address} on chain ${config.CHAIN_ID}`);
 

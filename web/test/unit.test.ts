@@ -5,13 +5,13 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { accessCommand, accessMessage, checkAgentUrl, cleanPublicKey } from "../lib/access.ts";
 import { hubAbi, usdcAbi } from "../lib/abi.ts";
 import type { Offer } from "../lib/api.ts";
-import { loadConfig } from "../lib/config.ts";
+import { loadNetworks, offerPath, parseOfferSlug, pickNetwork } from "../lib/config.ts";
 import { duration, parseUsdc, usdc } from "../lib/format.ts";
 import { settlement, status } from "../lib/rules.ts";
 import { loadOwner } from "../lib/owner.ts";
 import { checkTransactions, contractReason, type UnsignedTx } from "../lib/transactions.ts";
 
-const config = loadConfig({});
+const config = loadNetworks({})[0]!;
 const other = getAddress(`0x${"12".repeat(20)}`);
 const tx = (to: string, data: Hex, more: Partial<UnsignedTx> = {}): UnsignedTx => ({ description: "", chainId: 84532, to: to as Hex, data, value: "0", ...more });
 const reserve = (id: bigint) => tx(config.hub, encodeFunctionData({ abi: hubAbi, functionName: "reserve", args: [id] }));
@@ -109,4 +109,22 @@ test("contact links lead to a profile on X or Telegram, and nowhere else", () =>
   for (const bad of ["http://x.com/a", "https://x.com.evil.test/a", "https://xzcom/a", "https://x.com/", "https://x.com/a/status/1", "javascript:alert(1)", "@dibs"]) {
     assert.throws(() => loadOwner({ X_URL: bad }), /X_URL must look like/, bad);
   }
+});
+
+test("networks: Robinhood appears only when it is fully set up, and an offer's address names its network", () => {
+  assert.deepEqual(loadNetworks({}).map((n) => [n.key, n.chainId]), [["base", 84532]]);
+  assert.throws(() => loadNetworks({ ROBINHOOD_API_URL: "https://api.example" }), /must be set together/);
+  const both = loadNetworks({ ROBINHOOD_API_URL: "https://api.example/", ROBINHOOD_HUB_ADDRESS: other, ROBINHOOD_USDC_ADDRESS: config.usdc });
+  assert.deepEqual(both.map((n) => [n.key, n.chainId, n.apiUrl]), [["base", 84532, config.apiUrl], ["robinhood", 46630, "https://api.example"]]);
+
+  for (const network of ["base", "robinhood"] as const) {
+    assert.deepEqual(parseOfferSlug(offerPath(network, "7").replace("/offers/", "")), { network, offerId: "7" });
+  }
+  assert.equal(offerPath("base", "7"), "/offers/7"); // links people already have keep working
+  for (const bad of ["0", "abc", "base-7", "robinhood-", "robinhood-0", "robinhood-7x", "mainnet-7"]) assert.equal(parseOfferSlug(bad), null, bad);
+
+  const pick = (path: string, chosen?: string, from = both) => pickNetwork(from, path, chosen).key;
+  assert.deepEqual([pick("/"), pick("/", "robinhood"), pick("/", "nonsense")], ["base", "robinhood", "base"]);
+  assert.deepEqual([pick("/offers/7", "robinhood"), pick("/offers/robinhood-7", "base")], ["base", "robinhood"]);
+  assert.equal(pick("/", "robinhood", loadNetworks({})), "base"); // the network was taken off the site
 });

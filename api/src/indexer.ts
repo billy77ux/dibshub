@@ -4,9 +4,6 @@ import { OUTCOMES, type Chain } from "./chain.ts";
 import type { Config } from "./config.ts";
 import { withLock, withTx, type Db, type Queryable } from "./db.ts";
 
-/** Recent blocks fetched again on every sync, to catch reorganisations and logs an RPC node had not returned yet. */
-const OVERLAP = 60;
-
 interface StoredEvent {
   block_number: number;
   log_index: number;
@@ -37,7 +34,8 @@ export async function initIndex(db: Db, config: Config): Promise<void> {
 export function syncEvents(db: Db, chain: Chain, config: Config): Promise<boolean> {
   return withLock(db, "dibshub-sync", async () => {
     const target = Number(await chain.client.getBlockNumber({ cacheTime: 0 })) - config.CONFIRMATIONS;
-    for (let overlap = OVERLAP; ; overlap = 0) {
+    // Recent blocks are fetched again, to catch reorganisations and logs an RPC node had not returned yet.
+    for (let overlap = Math.min(config.OVERLAP, Math.floor(config.LOG_RANGE / 2)); ; overlap = 0) {
       const synced: number = (await db.query("SELECT synced_block FROM chain_state")).rows[0].synced_block;
       if (synced >= target) return;
       // LOG_RANGE is the most blocks the RPC accepts in one eth_getLogs call, counting the overlap.

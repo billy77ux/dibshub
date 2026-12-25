@@ -18,6 +18,7 @@ runs = 1000
 
 [rpc_endpoints]
 base_sepolia = "${BASE_SEPOLIA_RPC_URL}"
+robinhood_testnet = "https://rpc.testnet.chain.robinhood.com"
 
 [etherscan]
 base_sepolia = { key = "${ETHERSCAN_API_KEY}", chain = 84532 }

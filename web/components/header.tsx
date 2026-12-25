@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { formatEther } from "viem";
+import type { NetworkKey } from "../lib/config.ts";
 import { shortAddress, usdc } from "../lib/format.ts";
 import { useBalances } from "./hooks.ts";
 import { useApp } from "./provider.tsx";
 import { AddressLink, openWallets } from "./ui.tsx";
 
 export function Header() {
-  const { address, session, isOwner, hubError } = useApp();
+  const { address, session, isOwner, hubError, config, networks, switchNetwork, busy } = useApp();
   const path = usePathname();
   const links = [["/", "Market"], ["/reservations", "My rentals"], ["/operator", "Operator"], ...(isOwner ? [["/admin", "Admin"]] : [])] as [string, string][];
   return (
@@ -19,7 +20,11 @@ export function Header() {
         <nav aria-label="Main">
           {links.map(([href, label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}
         </nav>
-        <span className="network">Base Sepolia test network</span>
+        {networks.length > 1
+          ? <select className="network" aria-label="Network" value={config.key} disabled={busy} onChange={(e) => switchNetwork(e.target.value as NetworkKey)}>
+              {networks.map((n) => <option key={n.key} value={n.key}>{n.name}</option>)}
+            </select>
+          : <span className="network">{config.name} test network</span>}
         <button className="button light" onClick={openWallets}>{address ? shortAddress(address) : "Connect wallet"}{address && !session && " · sign in"}</button>
       </header>
       {hubError && <p className="band alert" role="alert">{hubError}</p>}
@@ -31,7 +36,7 @@ export function Header() {
 const close = () => (document.getElementById("wallets") as HTMLDialogElement).close();
 
 function WalletDialog() {
-  const { wallets, wallet, address, session, busy, connect, signIn, disconnect } = useApp();
+  const { config, wallets, wallet, address, session, busy, connect, signIn, disconnect } = useApp();
   const balances = useBalances();
   return (
     <dialog id="wallets" aria-labelledby="wallets-title" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -41,6 +46,7 @@ function WalletDialog() {
           <>
             <dl className="facts">
               <dt>Wallet</dt><dd>{wallet?.name}</dd>
+              <dt>Network</dt><dd>{config.name}</dd>
               <dt>Address</dt><dd><AddressLink address={address} /></dd>
               <dt>Test USDC</dt><dd>{balances.data ? usdc(balances.data.usdc) : "…"}</dd>
               <dt>Test ETH</dt><dd>{balances.data ? Number(formatEther(balances.data.eth)).toFixed(6) : "…"}</dd>

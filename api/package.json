@@ -10,7 +10,7 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "migrate": "node --env-file-if-exists=.env src/migrate.ts",
     "typecheck": "tsc",
-    "test": "node --test --test-concurrency=1 test/api.test.ts"
+    "test": "node --test --test-concurrency=1 test/api.test.ts test/networks.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",

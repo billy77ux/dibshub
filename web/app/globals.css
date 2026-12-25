@@ -48,6 +48,8 @@ img { max-width: 100%; }
 .top nav a:hover { background: var(--green-deep); }
 .top nav a[aria-current] { background: var(--green-deep); color: var(--lime); }
 .network { color: var(--lime); font-size: 14px; }
+select.network { width: auto; max-width: 100%; background: var(--green-deep); border-color: #3f7d70; }
+select.network option { background: #fff; color: #0c1f1b; }
 .head { background: var(--green); color: #fff; padding-top: clamp(20px, 3vw, 36px); display: grid; gap: 12px; justify-items: start; }
 .head p { max-width: 68ch; color: #dcebe5; }
 .head a { color: var(--lime); }
@@ -150,7 +152,7 @@ dialog::backdrop { background: rgb(0 30 25 / 0.6); }
 @media (max-width: 860px) {
   .two, .two.even, .market-head { grid-template-columns: minmax(0, 1fr); }
   .outcomes { grid-template-columns: 1fr 1fr; }
-  .network { display: none; }
+  span.network { display: none; }
   .board-labels { display: none; }
   .board-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
   .board-row:nth-child(2) { border-top: 0; }
@@ -162,6 +164,7 @@ dialog::backdrop { background: rgb(0 30 25 / 0.6); }
 @media (max-width: 600px) {
   .top nav { order: 3; flex-basis: 100%; overflow-x: auto; margin-inline: -12px; }
   .top .button { margin-left: auto; }
+  select.network { order: 4; flex-basis: 100%; }
   .outcomes, .operators > li, .pair { grid-template-columns: minmax(0, 1fr); }
   .offers a { grid-template-columns: minmax(0, 1fr) auto; }
   .offers .badge { grid-row: 2; }

@@ -1,6 +1,6 @@
 # DibsHub: Step 2, marketplace API
 
-Node.js, TypeScript and Postgres API for the `GpuOptions` contract on Base Sepolia. Test network only.
+Node.js, TypeScript and Postgres API for the `GpuOptions` contract on Base Sepolia, or on Robinhood Chain Testnet. Test networks only.
 
 | | |
 |---|---|
@@ -60,6 +60,7 @@ transaction it already received.
 | `POST /v1/offers/:id/settle`, `POST /v1/withdrawals` | `settlements:write` |
 | `POST /v1/offers/:id/reports/delivery`, `/failure`, `/completion` | `reporter:write` |
 | `GET /v1/offers/:id/reports` | `reporter:write` |
+| `GET /v1/gpus/:gpuId/bookings?operator=&from=&to=` | none. Live offers for one GPU, asked by the API of another network |
 
 `GET /v1/offers` lists reservable offers only. It leaves out offers whose GPU is not registered and offers that
 double-book a GPU. Add `?reservable=false` to see everything on chain.
@@ -130,7 +131,7 @@ In `railway link`, choose the `dibshub` project and the `api` service. Then set 
 they stop PowerShell from changing `${{...}}`.
 
 ```powershell
-railway variable set 'DATABASE_URL=${{Postgres.DATABASE_URL}}' 'BASE_SEPOLIA_RPC_URL=https://sepolia.base.org' 'TRUST_PROXY=true' 'PORT=3000' --service api --skip-deploys
+railway variable set 'DATABASE_URL=${{Postgres.DATABASE_URL}}' 'RPC_URL=https://sepolia.base.org' 'TRUST_PROXY=true' 'PORT=3000' --service api --skip-deploys
 ```
 
 Copy the reporter key straight from the keystore to Railway, without showing it or saving it in a file:
@@ -158,6 +159,35 @@ railway logs --service api
 
 To deploy from GitHub instead, connect the repository to the `api` service and set its Root Directory to `/api`. In the
 service settings you can also set the healthcheck path to `/health`.
+
+## Add Robinhood Chain Testnet
+
+One API serves one network, so this is a second service with its own database. Deploy the contracts first, as the
+[project README](../README.md#add-robinhood-chain-testnet) describes. In the `api` folder:
+
+```powershell
+railway add --database postgres
+railway add --service api-robinhood
+```
+
+Railway gives the second database its own name, shown in the dashboard, such as `Postgres-AbCd`. Use it below. Never
+point both services at one database: the API refuses to start on another contract's data. `START_BLOCK` is the block of
+the deployment.
+
+```powershell
+railway variable set 'DATABASE_URL=${{Postgres-AbCd.DATABASE_URL}}' 'CHAIN_ID=46630' 'HUB_ADDRESS=0x...' 'USDC_ADDRESS=0x...' 'START_BLOCK=...' 'TRUST_PROXY=true' 'PORT=3000' 'PUBLIC_URL=https://dibshub.vercel.app' 'CORS_ORIGINS=https://dibshub.vercel.app' --service api-robinhood --skip-deploys
+[regex]::Match((cast wallet decrypt-keystore dibshub-reporter), '0x[0-9a-fA-F]{64}').Value | railway variable set REPORTER_PRIVATE_KEY --stdin --service api-robinhood --skip-deploys
+railway domain --service api-robinhood --port 3000
+```
+
+Tell each API about the other, so that a GPU is not booked twice. Publish both, the existing one first:
+
+```powershell
+railway variable set 'PEER_API_URLS=https://EXISTING-API-DOMAIN' --service api-robinhood --skip-deploys
+railway up --service api
+railway up --service api-robinhood
+railway variable set 'PEER_API_URLS=https://NEW-API-DOMAIN' --service api
+```
 
 ## Sign in and create an agent key (PowerShell)
 

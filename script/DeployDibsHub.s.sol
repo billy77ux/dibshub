@@ -14,13 +14,16 @@ import {MockUSDC} from "../src/MockUSDC.sol";
 /// Optional: OWNER_ADDRESS and REPORTER_ADDRESS. Both default to the deployer.
 contract DeployDibsHub is Script {
     uint256 internal constant BASE_SEPOLIA = 84532;
+    uint256 internal constant ROBINHOOD_TESTNET = 46630;
     uint256 internal constant ANVIL = 31337;
 
     error UnsupportedChain(uint256 chainId);
     error TokenHasNoCode(address token);
 
     function run() external returns (GpuOptions hub, address token) {
-        if (block.chainid != BASE_SEPOLIA && block.chainid != ANVIL) revert UnsupportedChain(block.chainid);
+        if (block.chainid != BASE_SEPOLIA && block.chainid != ROBINHOOD_TESTNET && block.chainid != ANVIL) {
+            revert UnsupportedChain(block.chainid);
+        }
 
         address deployer;
         if (_isSet("DEPLOYER_PRIVATE_KEY")) {

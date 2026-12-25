@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { offerPath } from "../lib/config.ts";
 import { duration, usdc, when } from "../lib/format.ts";
 import { gpuName } from "../lib/rules.ts";
 import { useNow, useOffers } from "./hooks.ts";
+import { useApp } from "./provider.tsx";
 
 export function Market() {
   const { data, error } = useOffers("");
+  const { config } = useApp();
   const now = useNow();
   const [search, setSearch] = useState("");
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -33,7 +36,7 @@ export function Market() {
             <span>Starts</span><span>GPU</span><span>Length</span><span>Fee to reserve</span><span>Rental</span><span />
           </div>
           {shown.map((o) => (
-            <Link key={o.offerId} href={`/offers/${o.offerId}`} className="board-row">
+            <Link key={o.offerId} href={offerPath(config.key, o.offerId)} className="board-row">
               <span className="start"><b>{when(o.startTime)}</b><small>in {duration(o.startTime - now!)}</small></span>
               <span className="gpu"><b>{gpuName(o)}</b><small>{o.gpu.memoryGb} GB, {o.gpu.region}</small></span>
               <span data-l="Length">{duration(o.endTime - o.startTime)}</span>
@@ -46,7 +49,7 @@ export function Market() {
             <p className="board-empty" role="status">
               {error && !data ? error.message : !data || now === null ? "Loading offers…"
                 : upcoming.length ? "No open offer matches your search."
-                : "No GPU time is on offer right now. New offers appear here as soon as an operator adds one."}
+                : `No GPU time is on offer right now on ${config.name}. New offers appear here as soon as an operator adds one.`}
             </p>
           )}
         </div>

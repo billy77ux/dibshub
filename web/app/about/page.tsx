@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AddressLink, PageHead } from "../../components/ui.tsx";
-import { loadConfig } from "../../lib/config.ts";
+import { PageHead } from "../../components/ui.tsx";
+import { loadNetworks } from "../../lib/config.ts";
+import { shortAddress } from "../../lib/format.ts";
 import { loadOwner } from "../../lib/owner.ts";
 
 export const metadata: Metadata = { title: "About", description: "What DibsHub is, who runs it and what it asks your wallet to do." };
 
 export default function Page() {
   const { name, links } = loadOwner();
-  const { hub, usdc } = loadConfig();
+  const networks = loadNetworks();
   return (
     <>
       <PageHead title="About DibsHub">
@@ -33,11 +34,14 @@ export default function Page() {
             <li><b>Never asked for</b><span className="note">Your recovery phrase, private key or password, or real funds.</span></li>
           </ul>
           <h2>Contracts</h2>
-          <dl className="facts">
-            <dt>Network</dt><dd>Base Sepolia (test network)</dd>
-            <dt>DibsHub</dt><dd><AddressLink address={hub} /></dd>
-            <dt>Test USDC</dt><dd><AddressLink address={usdc} /></dd>
-          </dl>
+          {networks.map((n) => (
+            <dl key={n.key} className="facts">
+              <dt>Test network</dt><dd>{n.name}</dd>
+              <dt>DibsHub</dt><dd><a href={`${n.explorer}/address/${n.hub}`} target="_blank" rel="noreferrer" title={n.hub}>{shortAddress(n.hub)}</a></dd>
+              <dt>Test USDC</dt><dd><a href={`${n.explorer}/address/${n.usdc}`} target="_blank" rel="noreferrer" title={n.usdc}>{shortAddress(n.usdc)}</a></dd>
+            </dl>
+          ))}
+          {networks.length > 1 && <p className="note">Each network has its own offers, test USDC and sign-in. DibsHub is an independent project, not a partner of any network it runs on.</p>}
           <p className="note">The contracts have not had an independent security audit.{links.length > 0 && <> Questions? <Link href="/contact">Contact us</Link>.</>}</p>
         </section>
       </div>

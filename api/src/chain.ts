@@ -29,7 +29,7 @@ export type Chain = ReturnType<typeof createChain>;
 
 export function createChain(config: Config) {
   const client: PublicClient = createPublicClient({
-    transport: http(config.BASE_SEPOLIA_RPC_URL, { timeout: 10_000, retryCount: 3 }),
+    transport: http(config.RPC_URL, { timeout: 10_000, retryCount: 3 }),
     pollingInterval: 1_000,
   });
   const hub = { address: config.HUB_ADDRESS, abi: hubAbi } as const;

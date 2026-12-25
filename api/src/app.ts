@@ -12,6 +12,7 @@ import type { Config } from "./config.ts";
 import type { Db } from "./db.ts";
 import { ApiError, describe } from "./errors.ts";
 import { idempotent, type Result } from "./idempotency.ts";
+import { checkPeers } from "./peers.ts";
 import { queueReport, reporterAccount, reporterStatus } from "./reporter.ts";
 
 const MAX_INDEX_LAG = 120;
@@ -297,6 +298,21 @@ export async function buildApp(deps: { db: Db; chain: Chain; config: Config; log
     return { gpus: rows };
   });
 
+  /** Live offers for one GPU that overlap a time. The marketplace's APIs on other networks ask this. */
+  app.get("/v1/gpus/:gpuId/bookings", { config: { rateLimit: { max: 600, timeWindow: "1 minute" } } }, async (req) => {
+    const { gpuId } = z.object({ gpuId: z.string().regex(/^0x[0-9a-fA-F]{64}$/).toLowerCase() }).parse(req.params);
+    const q = z.object({ operator: zAddress, from: z.coerce.number().pipe(zTime), to: z.coerce.number().pipe(zTime) }).parse(req.query);
+    const { rows } = await db.query(
+      `SELECT o.offer_id AS "offerId", o.state, o.start_time AS "startTime", o.end_time AS "endTime" FROM offers o CROSS JOIN chain_state c
+       WHERE o.operator = $1 AND o.gpu_id = $2 AND o.start_time < $4 AND $3 < o.end_time
+         AND (o.state IN ('Reserved', 'Redeemed', 'Active') OR (o.state = 'Open' AND o.start_time > c.synced_time))
+       ORDER BY o.offer_id LIMIT 100`,
+      [q.operator, gpuId, q.from, q.to],
+    );
+    const { synced_time } = (await db.query("SELECT synced_time FROM chain_state")).rows[0];
+    return { chainId: config.CHAIN_ID, indexLagSeconds: Math.max(0, Math.floor(Date.now() / 1000) - synced_time), bookings: rows };
+  });
+
   app.post("/v1/offers", (req, reply) =>
     write(req, reply, "offers:write", async (who, tx) => {
       const input = z.object({
@@ -317,6 +333,7 @@ export async function buildApp(deps: { db: Db; chain: Chain; config: Config; log
         [who.address, input.gpuId, input.startTime, input.endTime, now],
       )).rows[0];
       if (clash) throw new ApiError(409, "gpu_double_booked", "This GPU already has an offer at that time.", { offerId: clash.offer_id });
+      await checkPeers(config, { operator: who.address, gpuId: input.gpuId, from: input.startTime, to: input.endTime, committed: false });
       const call = chain.hubTx("Create the offer and pay the deposit", "createOffer", [
         input.gpuId, input.rentalPrice, input.reservationFee, BigInt(input.startTime), BigInt(input.endTime),
       ]);
@@ -374,6 +391,7 @@ export async function buildApp(deps: { db: Db; chain: Chain; config: Config; log
       if (now >= offer.startTime) throw new ApiError(409, "window_already_started", "This offer has already started.");
       if (!row.gpu_registered) throw new ApiError(409, "gpu_not_registered", "This offer's GPU is not registered in the marketplace.");
       if (row.double_booked) throw new ApiError(409, "gpu_double_booked", "This GPU has another offer at an overlapping time.");
+      await checkPeers(config, { operator: offer.operator, gpuId: offer.gpuId, from: offer.startTime, to: offer.endTime, committed: true });
       await holdSpend(tx, who, id, "reserve", offer.reservationFee);
       const call = chain.hubTx(`Reserve offer ${id}`, "reserve", [id]);
       return { body: { amount: offer.reservationFee.toString(), transactions: await chain.withPayment(who.address, offer.reservationFee, call) } };

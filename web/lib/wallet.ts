@@ -41,10 +41,8 @@ export async function accountOf(provider: Provider, ask: boolean): Promise<Addre
 export const signMessage = (provider: Provider, address: Address, message: string): Promise<Hex> =>
   provider.request({ method: "personal_sign", params: [stringToHex(message), address] });
 
-const networkName = (chainId: number) => (chainId === 84532 ? "Base Sepolia" : `Test chain ${chainId}`);
-
 /** Moves the wallet to the test network, adding it if the wallet does not know it, and checks that it really moved. */
-export async function ensureNetwork(provider: Provider, config: Pick<AppConfig, "chainId" | "rpcUrl">, explorer: string): Promise<void> {
+export async function ensureNetwork(provider: Provider, config: Pick<AppConfig, "chainId" | "rpcUrl" | "name" | "explorer">): Promise<void> {
   const current = async () => Number(await provider.request({ method: "eth_chainId" }));
   if ((await current()) === config.chainId) return;
   const chainId = `0x${config.chainId.toString(16)}`;
@@ -55,12 +53,12 @@ export async function ensureNetwork(provider: Provider, config: Pick<AppConfig, 
     await provider.request({
       method: "wallet_addEthereumChain",
       params: [{
-        chainId, chainName: networkName(config.chainId), rpcUrls: [config.rpcUrl], blockExplorerUrls: [explorer],
+        chainId, chainName: config.name, rpcUrls: [config.rpcUrl], blockExplorerUrls: [config.explorer],
         nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
       }],
     });
   }
-  if ((await current()) !== config.chainId) throw new Error(`Switch your wallet to ${networkName(config.chainId)} and try again.`);
+  if ((await current()) !== config.chainId) throw new Error(`Switch your wallet to ${config.name} and try again.`);
 }
 
 /** Wallets report errors in many shapes. */

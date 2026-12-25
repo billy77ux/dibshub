@@ -12,7 +12,7 @@
     "start": "next start --port 3001",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "test": "node --test test/unit.test.ts",
-    "test:browser": "node --test test/browser.test.ts"
+    "test:browser": "node --test --test-concurrency=1 test/browser.test.ts test/networks.test.ts"
   },
   "dependencies": {
     "next": "^16.5.3",

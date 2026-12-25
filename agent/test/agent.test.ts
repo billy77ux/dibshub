@@ -367,3 +367,18 @@ test("the API key never shows up in setting errors, logs or saved files", async 
   createLog(secret, (l) => lines.push(l))(`header ${secret}`);
   assert.ok(!lines[0]!.includes(secret));
 });
+
+test("a data folder belongs to one network", () => {
+  const base = "0xf96bf61D588C819334bf577372FB977793552BBc", robinhood = "0x00000000000000000000000000000000000000AA";
+  const dir = mkdtempSync(join(tmpdir(), "dibshub-agent-test-"));
+  try {
+    new Store(join(dir, "new")).claim(46630, robinhood);
+    assert.throws(() => new Store(join(dir, "new")).claim(84532, base), /separate folder/);
+    const old = new Store(join(dir, "old")); // made before there was a second network
+    old.add({ offerId: "2", buyer: robinhood, startTime: 1, endTime: 2, usage: { availableSeconds: 0 } as any });
+    assert.throws(() => old.claim(46630, robinhood), /separate folder/);
+    old.claim(84532, base);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

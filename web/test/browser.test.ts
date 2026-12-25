@@ -27,7 +27,7 @@ before(async () => {
   mkdirSync(shots, { recursive: true });
   h = await start();
   await h.sync();
-  rpc = h.config.BASE_SEPOLIA_RPC_URL;
+  rpc = h.config.RPC_URL;
   const port = await freePort();
   origin = `http://127.0.0.1:${port}`;
   api = await buildApp({ db: h.db, chain: h.chain, config: { ...h.config, PUBLIC_URL: origin, CORS_ORIGINS: [origin] } });

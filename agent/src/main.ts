@@ -38,9 +38,11 @@ try {
     process.exit(problems.length ? 1 : 0);
   }
 
+  const store = new Store(config.DATA_DIR);
+  store.claim(hub.chainId, hub.hub);
   const gateway = new Gateway(config.BIND_HOST, config.SSH_PORT);
   const agent = new Agent({
-    api, driver, gateway, hub, log, store: new Store(config.DATA_DIR),
+    api, driver, gateway, hub, log, store,
     operator: config.OPERATOR_ADDRESS, gpuId: config.GPU_ID, publicHost: config.PUBLIC_HOST,
   });
   // Plain HTTP, so it is only for this machine. An HTTPS proxy can pass requests on from the internet.
