@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "plugins": [],
+    "incremental": false,
+    "types": [
+      "node"
+    ],
+    "noUncheckedIndexedAccess": false
+  },
+  "include": [
+    "./*.ts"
+  ]
+}

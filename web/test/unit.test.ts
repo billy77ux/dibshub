@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { encodeFunctionData, getAddress, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { accessCommand, accessMessage, checkAgentUrl, cleanPublicKey } from "../lib/access.ts";
+import { hubAbi, usdcAbi } from "../lib/abi.ts";
+import type { Offer } from "../lib/api.ts";
+import { loadConfig } from "../lib/config.ts";
+import { duration, parseUsdc, usdc } from "../lib/format.ts";
+import { settlement, status } from "../lib/rules.ts";
+import { checkTransactions, contractReason, type UnsignedTx } from "../lib/transactions.ts";
+
+const config = loadConfig({});
+const other = getAddress(`0x${"12".repeat(20)}`);
+const tx = (to: string, data: Hex, more: Partial<UnsignedTx> = {}): UnsignedTx => ({ description: "", chainId: 84532, to: to as Hex, data, value: "0", ...more });
+const reserve = (id: bigint) => tx(config.hub, encodeFunctionData({ abi: hubAbi, functionName: "reserve", args: [id] }));
+const approve = (spender: Hex, amount: bigint, to: string = config.usdc) => tx(to, encodeFunctionData({ abi: usdcAbi, functionName: "approve", args: [spender, amount] }));
+const expected = { call: "reserve", args: ["7"], pay: 1_000_000n };
+
+test("the call the person clicked passes, with or without its exact approval", () => {
+  checkTransactions([reserve(7n)], expected, config);
+  checkTransactions([approve(config.hub, 1_000_000n), reserve(7n)], expected, config);
+  const gpuId = `0x${"ab".repeat(32)}` as Hex;
+  const create = tx(config.hub, encodeFunctionData({ abi: hubAbi, functionName: "createOffer", args: [gpuId, 10n, 1n, 100n, 200n] }));
+  checkTransactions([create], { call: "createOffer", args: [gpuId, 10n, 1n, 100, 200], pay: 2n }, config);
+});
+
+test("anything else from the API is refused before the wallet opens", () => {
+  const bad: [string, UnsignedTx[]][] = [
+    ["another offer", [reserve(8n)]],
+    ["another call", [tx(config.hub, encodeFunctionData({ abi: hubAbi, functionName: "redeem", args: [7n] }))]],
+    ["another contract", [{ ...reserve(7n), to: other }]],
+    ["an unknown call", [tx(config.hub, "0xdeadbeef")]],
+    ["a bigger approval", [approve(config.hub, 2n ** 256n - 1n), reserve(7n)]],
+    ["an approval for someone else", [approve(other, 1_000_000n), reserve(7n)]],
+    ["an approval of another token", [approve(config.hub, 1_000_000n, other), reserve(7n)]],
+    ["a mint instead of an approval", [tx(config.usdc, encodeFunctionData({ abi: usdcAbi, functionName: "mint", args: [other, 1n] })), reserve(7n)]],
+    ["ETH", [{ ...reserve(7n), value: "1" }]],
+    ["mainnet", [{ ...reserve(7n), chainId: 8453 }]],
+    ["nothing", []],
+    ["an extra transaction", [approve(config.hub, 1_000_000n), approve(config.hub, 1_000_000n), reserve(7n)]],
+  ];
+  for (const [name, txs] of bad) assert.throws(() => checkTransactions(txs, expected, config), /Stopped before opening your wallet/, name);
+  assert.throws(() => checkTransactions([approve(config.hub, 5n), reserve(7n)], { call: "reserve", args: ["7"] }, config), /approval/);
+});
+
+test("USDC amounts are exact", () => {
+  assert.equal(parseUsdc("10"), 10_000_000n);
+  assert.equal(parseUsdc("0.000001"), 1n);
+  assert.equal(parseUsdc("9007199254.740993"), 9_007_199_254_740_993n);
+  for (const text of ["", "0", "-1", "1e3", "1,5", "1.0000001", ".5", "abc"]) assert.equal(parseUsdc(text), null, text);
+  assert.equal(usdc("1234567500000"), "1,234,567.50");
+  assert.equal(usdc("9007199254740993"), "9,007,199,254.740993");
+  assert.equal(duration(90_061), "1 d 1 h");
+  assert.equal(duration(600), "10 min");
+});
+
+const offer = (o: Partial<Offer>) => ({ state: "Open", outcome: "None", reservable: true, startTime: 1000, endTime: 5000, gpu: { registered: true, doubleBooked: false }, ...o }) as Offer;
+const windows = { deliveryWindowSeconds: 600, reportGraceSeconds: 3600 };
+
+test("timeout settlements open at the contract's first allowed second", () => {
+  assert.deepEqual(settlement(offer({ state: "Reserved" }), windows), { call: "settleNotRedeemed", from: 1000 });
+  assert.deepEqual(settlement(offer({ state: "Redeemed" }), windows), { call: "settleNotDelivered", from: 1601 });
+  assert.deepEqual(settlement(offer({ state: "Active" }), windows), { call: "settleCompleted", from: 8601 });
+  for (const state of ["Open", "Settled", "Cancelled"] as const) assert.equal(settlement(offer({ state }), windows), null);
+});
+
+test("status follows the time", () => {
+  assert.equal(status(offer({}), windows, 999).label, "Available");
+  assert.equal(status(offer({}), windows, 1000).label, "Not reserved");
+  assert.equal(status(offer({ state: "Reserved" }), windows, 1000).label, "Not paid in time");
+  assert.equal(status(offer({ state: "Redeemed" }), windows, 1600).label, "Starting");
+  assert.equal(status(offer({ state: "Redeemed" }), windows, 1601).label, "Not delivered");
+  assert.equal(status(offer({ state: "Settled", outcome: "FailedMidJob" }), windows, 9999).label, "Partly refunded");
+});
+
+test("the access request is what the Step 3 agent expects", async () => {
+  const agent = await import("../../agent/src/access.ts");
+  const key = `ssh-ed25519 ${Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from("ssh-ed25519"), Buffer.from([0, 0, 0, 32]), Buffer.alloc(32, 7)]).toString("base64")}`;
+  assert.equal(cleanPublicKey(` ${key} me@pc\n`), key);
+  assert.equal(accessMessage(config, "7", key, 123), agent.accessMessage({ chainId: 84532, hub: config.hub }, "7", key, 123));
+  const account = privateKeyToAccount(generatePrivateKey());
+  const signature = await account.signMessage({ message: accessMessage(config, "7", key, 123) });
+  const command = accessCommand("https://gpu.example.com/access", { offerId: "7", sshPublicKey: key, issuedAt: 123, signature });
+  const body = JSON.parse(/^\$request = '([^']*)'/.exec(command)![1]!);
+  const calls: unknown[][] = [];
+  await agent.handleAccess({ requestAccess: async (...args: unknown[]) => { calls.push(args); } } as any, { chainId: 84532, hub: config.hub } as any, body);
+  assert.deepEqual(calls, [[account.address, "7", key, 123]]);
+});
+
+test("private keys and unsafe agent addresses are refused", () => {
+  assert.throws(() => cleanPublicKey("-----BEGIN OPENSSH PRIVATE KEY-----"), /Never paste it/);
+  assert.throws(() => cleanPublicKey("ssh-ed25519 short"));
+  assert.equal(checkAgentUrl("http://127.0.0.1:8787/"), "http://127.0.0.1:8787/access");
+  assert.equal(checkAgentUrl("https://gpu.example.com/access"), "https://gpu.example.com/access");
+  for (const url of ["http://gpu.example.com", "https://a.b/'; rm", "https://a.b/$x", "file:///c", "javascript:alert(1)"]) assert.throws(() => checkAgentUrl(url), Error, url);
+});
+
+test("contract errors are readable", () => {
+  assert.equal(contractReason("0x"), undefined);
+  assert.equal(contractReason("0xdeadbeef"), undefined);
+});
