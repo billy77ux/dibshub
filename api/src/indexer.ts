@@ -19,14 +19,15 @@ const events = hubAbi.filter((x) => x.type === "event");
 const jsonSafe = (value: unknown) => JSON.parse(JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 const idOf = (e: StoredEvent) => `${e.block_number}:${e.log_index}:${e.block_hash}:${e.tx_hash}`;
 
-/** Creates the index position, and refuses to mix two contracts in one database. */
+/** Creates the index position, and refuses to mix two contracts or networks in one database. */
 export async function initIndex(db: Db, config: Config): Promise<void> {
-  await db.query("INSERT INTO chain_state (hub_address, synced_block) VALUES ($1, $2) ON CONFLICT DO NOTHING", [
-    config.HUB_ADDRESS, config.START_BLOCK - 1,
+  await db.query("INSERT INTO chain_state (chain_id, hub_address, synced_block) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [
+    config.CHAIN_ID, config.HUB_ADDRESS, config.START_BLOCK - 1,
   ]);
-  const { rows } = await db.query("SELECT hub_address FROM chain_state");
-  if (rows[0].hub_address !== config.HUB_ADDRESS) {
-    throw new Error(`This database indexes ${rows[0].hub_address}. Use a new database for ${config.HUB_ADDRESS}.`);
+  const { rows } = await db.query("SELECT chain_id, hub_address FROM chain_state");
+  const { chain_id, hub_address } = rows[0];
+  if (chain_id !== config.CHAIN_ID || hub_address !== config.HUB_ADDRESS) {
+    throw new Error(`This database indexes ${hub_address} on chain ${chain_id}. Use a new database for ${config.HUB_ADDRESS} on chain ${config.CHAIN_ID}.`);
   }
 }
 

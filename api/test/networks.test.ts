@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { readFileSync } from "node:fs";
 import { loadConfig } from "../src/config.ts";
+import { initIndex } from "../src/indexer.ts";
 import { start } from "./harness.ts";
 
 // Two marketplaces on two chains, each with its own contract, database and API, asking each other about bookings.
@@ -105,4 +107,22 @@ test("settings: Robinhood needs its own contract, and only test networks are all
   const c = loadConfig({ ...db, CHAIN_ID: "46630", HUB_ADDRESS: hub, USDC_ADDRESS: usdc, START_BLOCK: "5", PEER_API_URLS: "https://a.example/, https://b.example" });
   assert.deepEqual([c.RPC_URL, c.LOG_RANGE, c.PEER_API_URLS], ["https://rpc.testnet.chain.robinhood.com", 10_000, ["https://a.example", "https://b.example"]]);
   for (const id of ["8453", "4663", "1"]) assert.throws(() => loadConfig({ ...db, CHAIN_ID: id }), /supported test network/);
+});
+
+test("a database belongs to one network, even when the contract address is the same on both", async () => {
+  await initIndex(base.db, base.config);
+  await assert.rejects(initIndex(base.db, { ...base.config, CHAIN_ID: 46630 }), /Use a new database/);
+
+  // The live Base Sepolia database is older than this column. Upgrading it must keep it usable, for Base only.
+  const db = await base.db.connect();
+  try {
+    await db.query("BEGIN");
+    await db.query("ALTER TABLE chain_state DROP COLUMN chain_id");
+    await db.query(readFileSync(new URL("../migrations/002_chain_id.sql", import.meta.url), "utf8"));
+    await initIndex(db as any, { ...base.config, CHAIN_ID: 84532 });
+    await assert.rejects(initIndex(db as any, { ...base.config, CHAIN_ID: 46630 }), /Use a new database/);
+  } finally {
+    await db.query("ROLLBACK");
+    db.release();
+  }
 });
