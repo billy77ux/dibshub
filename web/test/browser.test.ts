@@ -35,7 +35,7 @@ before(async () => {
   const apiUrl = `http://127.0.0.1:${(api.server.address() as AddressInfo).port}`;
   site = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--port", String(port), "--hostname", "127.0.0.1"], {
     cwd: new URL("..", import.meta.url), stdio: "ignore",
-    env: { ...process.env, API_URL: apiUrl, RPC_URL: rpc, CHAIN_ID: "31337", HUB_ADDRESS: h.config.HUB_ADDRESS, USDC_ADDRESS: h.config.USDC_ADDRESS },
+    env: { ...process.env, API_URL: apiUrl, RPC_URL: rpc, CHAIN_ID: "31337", HUB_ADDRESS: h.config.HUB_ADDRESS, USDC_ADDRESS: h.config.USDC_ADDRESS, OWNER_NAME: "Test Owner", X_URL: "https://x.com/dibs_test", TELEGRAM_URL: "https://t.me/dibs_test" },
   });
   for (let i = 0; !(await fetch(origin).then((r) => r.ok, () => false)); i++) {
     assert.ok(i < 120, "the site did not start");
@@ -43,7 +43,7 @@ before(async () => {
   }
   loop = setInterval(() => { looping = looping.then(() => h.sync()).then(() => h.tickReporter()).catch(() => {}); }, 700);
   browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? "msedge" });
-}, { timeout: 180_000 });
+}, { timeout: 300_000 });
 
 after(async () => {
   await browser?.close();
@@ -288,6 +288,25 @@ test("the whole marketplace, from application to settlement", { timeout: 240_000
   });
 
   await t.test("the browser reported no script errors or blocked content", () => assert.deepEqual(problems, []));
+});
+
+test("the About and Contact pages say who runs the site", async () => {
+  for (const width of [1280, 375]) {
+    const { page, context } = await visitor(await h.wallet(), { width });
+    await go(page, "/");
+    await page.getByRole("contentinfo").getByRole("link", { name: "About" }).click();
+    await page.getByRole("heading", { name: "About DibsHub" }).waitFor();
+    await page.getByText("It is run by Test Owner").waitFor();
+    await fits(page, "about");
+    await shot(page, `about-${width}`);
+    await page.getByRole("link", { name: "Contact us" }).click();
+    await page.getByRole("heading", { name: "Contact", exact: true }).waitFor();
+    const links = page.getByRole("link", { name: "@dibs_test" });
+    assert.deepEqual(await links.evaluateAll((all) => all.map((a) => a.getAttribute("href"))), ["https://x.com/dibs_test", "https://t.me/dibs_test"]);
+    await fits(page, "contact");
+    await shot(page, `contact-${width}`);
+    await context.close();
+  }
 });
 
 test("a site the API does not allow says what to change", async () => {

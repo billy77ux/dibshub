@@ -8,6 +8,7 @@ import type { Offer } from "../lib/api.ts";
 import { loadConfig } from "../lib/config.ts";
 import { duration, parseUsdc, usdc } from "../lib/format.ts";
 import { settlement, status } from "../lib/rules.ts";
+import { loadOwner } from "../lib/owner.ts";
 import { checkTransactions, contractReason, type UnsignedTx } from "../lib/transactions.ts";
 
 const config = loadConfig({});
@@ -99,4 +100,13 @@ test("private keys and unsafe agent addresses are refused", () => {
 test("contract errors are readable", () => {
   assert.equal(contractReason("0x"), undefined);
   assert.equal(contractReason("0xdeadbeef"), undefined);
+});
+
+test("contact links lead to a profile on X or Telegram, and nowhere else", () => {
+  assert.deepEqual(loadOwner({ X_URL: "https://x.com/dibs_test/", TELEGRAM_URL: "https://t.me/dibs_test" }).links, [
+    { label: "X", name: "@dibs_test", href: "https://x.com/dibs_test" }, { label: "Telegram", name: "@dibs_test", href: "https://t.me/dibs_test" },
+  ]);
+  for (const bad of ["http://x.com/a", "https://x.com.evil.test/a", "https://xzcom/a", "https://x.com/", "https://x.com/a/status/1", "javascript:alert(1)", "@dibs"]) {
+    assert.throws(() => loadOwner({ X_URL: bad }), /X_URL must look like/, bad);
+  }
 });
