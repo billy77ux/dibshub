@@ -96,7 +96,7 @@ after(async () => {
 /** A wallet that starts on another network and has never heard of Robinhood's. */
 async function visitor(account: PrivateKeyAccount, width = 1280) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-GB" });
-  const wallet = { chainId: 1, known: [1, 31337], added: [] as any[], sent: [] as number[], connected: false };
+  const wallet = { chainId: 1, known: [1, 31337], added: [] as any[], sent: [] as number[], connected: false, refuse: 0, refused: 0 };
   await context.exposeFunction("walletRequest", async ({ method, params }: { method: string; params?: any[] }) => {
     try {
       switch (method) {
@@ -113,9 +113,17 @@ async function visitor(account: PrivateKeyAccount, width = 1280) {
           wallet.added.push(params![0]);
           wallet.known.push(Number(params![0].chainId));
           wallet.chainId = Number(params![0].chainId);
+          wallet.refuse = 2;
           return { result: null };
         case "personal_sign": return { result: await account.signMessage({ message: { raw: params![0] as Hex } }) };
+        case "wallet_requestPermissions": return { result: [{ parentCapability: "eth_accounts" }] };
         case "eth_sendTransaction": {
+          if (wallet.refuse > 0) {
+            wallet.refuse--;
+            wallet.refused++;
+            throw Object.assign(new Error("The requested account and/or method has not been authorized by the user."), { code: 4100 });
+          }
+          assert.equal(Number(params![0].chainId), wallet.chainId);
           const market = Object.values(markets).find((m) => m.config.CHAIN_ID === wallet.chainId)!;
           wallet.sent.push(wallet.chainId);
           return { result: (await market.send(account, { to: params![0].to, data: params![0].data })).transactionHash };
@@ -180,6 +188,7 @@ test("one website, two networks", { timeout: 300_000 }, async (t) => {
     await page.getByRole("link", { name: "My rentals" }).click();
     await page.getByRole("button", { name: "Get 100 test USDC" }).click();
     await finished(page, "Get test USDC", /Done/);
+    assert.deepEqual([wallet.refused, wallet.sent.length], [2, 1]); // refused twice, then sent once
     assert.deepEqual([wallet.added.length, wallet.added[0].chainId, wallet.added[0].chainName], [1, "0xb626", "Robinhood Chain Testnet"]);
     assert.deepEqual(wallet.added[0].blockExplorerUrls, ["https://explorer.testnet.chain.robinhood.com"]);
     await page.getByRole("link", { name: "Market", exact: true }).click();

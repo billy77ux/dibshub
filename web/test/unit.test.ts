@@ -10,6 +10,7 @@ import { duration, parseUsdc, usdc } from "../lib/format.ts";
 import { settlement, status } from "../lib/rules.ts";
 import { loadOwner } from "../lib/owner.ts";
 import { checkTransactions, contractReason, type UnsignedTx } from "../lib/transactions.ts";
+import { sendTransaction } from "../lib/wallet.ts";
 
 const config = loadNetworks({})[0]!;
 const other = getAddress(`0x${"12".repeat(20)}`);
@@ -127,4 +128,45 @@ test("networks: Robinhood appears only when it is fully set up, and an offer's a
   assert.deepEqual([pick("/"), pick("/", "robinhood"), pick("/", "nonsense")], ["base", "robinhood", "base"]);
   assert.deepEqual([pick("/offers/7", "robinhood"), pick("/offers/robinhood-7", "base")], ["base", "robinhood"]);
   assert.equal(pick("/", "robinhood", loadNetworks({})), "base"); // the network was taken off the site
+});
+
+test("a wallet that has not linked the account to a new network is asked again, and nothing is sent twice", async () => {
+  const [me, other] = [getAddress(`0x${"11".repeat(20)}`), getAddress(`0x${"22".repeat(20)}`)];
+  const robinhood = { chainId: 46630, name: "Robinhood Chain Testnet", rpcUrl: "https://rpc.test", explorer: "https://explorer.test" };
+  const refusal = Object.assign(new Error("The requested account and/or method has not been authorized by the user."), { code: 4100 });
+  /** Refuses `refusals` times. `ask` is what happens when the site asks for permission. */
+  const attempt = async (refusals: number, ask: () => void = () => {}, account = () => me) => {
+    const calls: string[] = [], sent: any[] = [];
+    const provider = { request: async ({ method, params }: { method: string; params?: any[] }) => {
+      calls.push(method);
+      if (method === "eth_chainId") return "0xb626";
+      if (method === "eth_requestAccounts") return [account()];
+      if (method === "wallet_requestPermissions") return ask();
+      if (method !== "eth_sendTransaction") throw new Error(`unexpected ${method}`);
+      if (refusals-- > 0) throw refusal;
+      sent.push(params![0]);
+      return "0xhash";
+    } };
+    const result = await sendTransaction(provider, robinhood, me, { to: other, data: "0x1234" }, { pause: 0 }).catch((e) => e);
+    return { result, sent, asked: calls.includes("wallet_requestPermissions") };
+  };
+
+  const normal = await attempt(0);
+  assert.deepEqual([normal.result, normal.asked], ["0xhash", false]);
+  assert.deepEqual(normal.sent, [{ from: me, to: other, data: "0x1234", value: "0x0", chainId: "0xb626" }]);
+  const second = await attempt(1); // a moment later is often enough
+  assert.deepEqual([second.result, second.sent.length, second.asked], ["0xhash", 1, false]);
+  const third = await attempt(2);
+  assert.deepEqual([third.result, third.sent.length, third.asked], ["0xhash", 1, true]);
+
+  const never = await attempt(99);
+  assert.match(never.result.message, /Nothing was sent.*disconnect this site/);
+  assert.equal(never.sent.length, 0);
+  const old = await attempt(99, () => { throw Object.assign(new Error("unknown method"), { code: -32601 }); });
+  assert.match(old.result.message, /Nothing was sent/);
+  const declined = await attempt(2, () => { throw Object.assign(new Error("no"), { code: 4001 }); });
+  assert.deepEqual([declined.result.code, declined.sent.length], [4001, 0]);
+  const switched = await attempt(1, undefined, () => other);
+  assert.match(switched.result.message, /switched accounts/);
+  assert.equal(switched.sent.length, 0);
 });

@@ -7,7 +7,7 @@ import { usdcAbi } from "../lib/abi.ts";
 import { ApiError, callApi, type HubConfig, type RequestOptions } from "../lib/api.ts";
 import { NETWORK_COOKIE, type AppConfig, type NetworkKey } from "../lib/config.ts";
 import { checkTransactions, contractReason, type Expected, type UnsignedTx } from "../lib/transactions.ts";
-import { accountOf, discoverWallets, ensureNetwork, signMessage, walletMessage, type Wallet } from "../lib/wallet.ts";
+import { accountOf, discoverWallets, ensureNetwork, sendTransaction, signMessage, walletMessage, type Wallet } from "../lib/wallet.ts";
 
 interface Session { token: string; address: Address; expiresAt: string }
 export interface Activity { title: string; step: string; status: "running" | "done" | "failed"; txs: Hex[] }
@@ -225,7 +225,7 @@ export function AppProvider({ config, networks, children }: { config: AppConfig;
       step(`Checking${count}`);
       await rehearse(address, tx.to, tx.data);
       step(`Confirm in your wallet${count}: ${tx.description}`);
-      const hash: Hex = await wallet.provider.request({ method: "eth_sendTransaction", params: [{ from: address, to: tx.to, data: tx.data, value: "0x0" }] });
+      const hash: Hex = await sendTransaction(wallet.provider, config, address, tx, { onAsk: () => step(`Allow this site to use ${config.name} in your wallet${count}`) });
       sent(hash);
       step(`Waiting for the network${count}`);
       let replaced = "";

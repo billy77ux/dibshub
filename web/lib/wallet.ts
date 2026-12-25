@@ -49,7 +49,7 @@ export async function ensureNetwork(provider: Provider, config: Pick<AppConfig, 
   try {
     await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
   } catch (err: any) {
-    if ((err?.data?.originalError?.code ?? err?.code) !== 4902) throw err;
+    if (codeOf(err) !== 4902) throw err;
     await provider.request({
       method: "wallet_addEthereumChain",
       params: [{
@@ -59,6 +59,43 @@ export async function ensureNetwork(provider: Provider, config: Pick<AppConfig, 
     });
   }
   if ((await current()) !== config.chainId) throw new Error(`Switch your wallet to ${config.name} and try again.`);
+}
+
+const codeOf = (err: any) => err?.data?.originalError?.code ?? err?.code;
+
+/**
+ * Asks the wallet to send one transaction. A wallet can refuse with code 4100, before it shows or sends anything, when it
+ * has not linked the account to this site on a network it only just added. Then this asks for access and tries again.
+ */
+export async function sendTransaction(
+  provider: Provider, config: Parameters<typeof ensureNetwork>[1], from: Address, tx: { to: Address; data: Hex },
+  { onAsk = () => {}, pause = 1_000 }: { onAsk?: () => void; pause?: number } = {},
+): Promise<Hex> {
+  // The contracts can have the same address on two networks, so the transaction names its network.
+  const params = [{ from, to: tx.to, data: tx.data, value: "0x0", chainId: `0x${config.chainId.toString(16)}` }];
+  const fixes = [
+    () => new Promise((resolve) => setTimeout(resolve, pause)),
+    () => provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] }),
+  ];
+  for (const fix of [...fixes, null]) {
+    try {
+      return await provider.request({ method: "eth_sendTransaction", params });
+    } catch (err) {
+      if (codeOf(err) !== 4100) throw err;
+    }
+    if (!fix) break;
+    onAsk();
+    try {
+      await fix();
+    } catch (err) {
+      if (codeOf(err) === 4001) throw err;
+      break; // this wallet cannot be asked
+    }
+    // Access may have been given to another account, or the wallet may have moved.
+    if ((await accountOf(provider, true)) !== from) throw new Error("Your wallet switched accounts. Check the account and try again.");
+    await ensureNetwork(provider, config);
+  }
+  throw new Error(`Your wallet does not let this site use your account on ${config.name} yet. Nothing was sent. In your wallet, disconnect this site. Then connect again here and allow ${config.name}.`);
 }
 
 /** Wallets report errors in many shapes. */
