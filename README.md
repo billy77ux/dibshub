@@ -77,3 +77,8 @@ forge script script/DeployDibsHub.s.sol --rpc-url robinhood_testnet --account di
 4. Show it on the website: [web/README.md](web/README.md#add-robinhood-chain-testnet).
 
 After deploying, the owner approves each operator with `setOperatorApproval(operator, true)`.
+
+## Status and licence
+
+DibsHub is an independent project for test networks only. The contracts have not had an independent security audit;
+[AUDIT.md](AUDIT.md) is the project's own review. Released under the [MIT licence](LICENSE).
