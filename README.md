@@ -2,7 +2,8 @@
 
 Test-network escrow for idle-GPU reservations on Base Sepolia (chain ID 84532), paid in test USDC. Do not use it with
 real money. The Step 2 marketplace API is in [api](api/README.md) and the Step 3 GPU
-agent in [agent](agent/README.md). The Step 4 web app is in [web](web/README.md). See [AUDIT.md](AUDIT.md) for the review of the original draft and the remaining risks.
+agent in [agent](agent/README.md). The Step 4 web app is in [web](web/README.md) and the Step 5 demo
+agent in [demo-agent](demo-agent/README.md). See [AUDIT.md](AUDIT.md) for the review of the original draft and the remaining risks.
 
 ```
 .
