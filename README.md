@@ -1,7 +1,8 @@
 # DibsHub: Step 1, smart contracts
 
 Test-network escrow for idle-GPU reservations on Base Sepolia (chain ID 84532), paid in test USDC. Do not use it with
-real money. The Step 2 marketplace API is in [api](api/README.md). See [AUDIT.md](AUDIT.md) for the review of the original draft and the remaining risks.
+real money. The Step 2 marketplace API is in [api](api/README.md) and the Step 3 GPU
+agent in [agent](agent/README.md). See [AUDIT.md](AUDIT.md) for the review of the original draft and the remaining risks.
 
 ```
 .

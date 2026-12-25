@@ -1,0 +1,25 @@
+[Unit]
+Description=DibsHub GPU agent
+Wants=network-online.target
+After=network-online.target libvirtd.service dibshub-firewall.service
+Requires=dibshub-firewall.service
+
+[Service]
+WorkingDirectory=/opt/dibshub/agent
+EnvironmentFile=/etc/dibshub/agent.env
+LoadCredentialEncrypted=dibshub-api-key
+Environment=DIBSHUB_API_KEY_FILE=%d/dibshub-api-key
+ExecStart=/usr/bin/node src/main.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dibshub
+RuntimeDirectory=dibshub
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target

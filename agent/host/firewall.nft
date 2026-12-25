@@ -1,0 +1,18 @@
+# The VM may reach the public internet and nothing else: not this machine, not the local network, not other VMs.
+table inet dibshub
+delete table inet dibshub
+table inet dibshub {
+  chain input {
+    type filter hook input priority -10; policy accept;
+    iifname "virbr-dibs" ct state established,related accept
+    iifname "virbr-dibs" drop
+  }
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    iifname "virbr-dibs" meta nfproto ipv6 drop
+    iifname "virbr-dibs" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3 } drop
+    iifname "virbr-dibs" tcp dport 25 drop
+    # Only the agent on this machine connects to the VM.
+    oifname "virbr-dibs" ct state != { established, related } drop
+  }
+}
